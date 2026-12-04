@@ -1,17 +1,39 @@
-name: Unzip
-on: workflow_dispatch
+name: Deploy FF Bio API
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
 jobs:
-  unzip:
+  deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          unzip -o ffbio-upload-updated.zip
-          rm ffbio-upload-updated.zip
-          git config user.name bot
-          git config user.email bot@users.noreply.github.com
-          git add -A
-          git commit -m "Unzip project"
-          git push
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Unzip and build API
+        run: |
+          mkdir src
+          for z in ./*.zip; do unzip -o "$z" -d src; done
+          B=$(find src -name build.js | head -1)
+          [ -n "$B" ] || { echo "build.js not found in zip"; exit 1; }
+          D=$(dirname "$B")
+          (cd "$D" && node build.js)
+          mv "$D/dist" ./dist
+          ls dist/api
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
